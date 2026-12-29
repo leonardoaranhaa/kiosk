@@ -3,12 +3,12 @@ import RegisterSW from "@/components/RegisterSW";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ComandaFast — autoatendimento para trailers e lanchonetes",
+  title: "Kiosk — autoatendimento para trailers e lanchonetes",
   description:
     "PWA ultra-leve de autoatendimento: mesa via QR Code/NFC, cozinha em tempo real e painel do dono.",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg" },
-  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "ComandaFast" },
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Kiosk" },
 };
 
 export const viewport: Viewport = {

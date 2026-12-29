@@ -100,15 +100,12 @@ check(
   "cozinha recebeu os itens após o pagamento",
   items.length === 2 && items.every((i) => i.kitchen_status === "PENDING")
 );
-for (const status of ["PREPARING", "READY", "DELIVERED"]) {
-  await sb.rpc("advance_kitchen_status", { p_item_id: items[0].id, p_status: status });
-}
-const { data: advanced } = await sb
-  .from("order_items")
-  .select("kitchen_status")
-  .eq("id", items[0].id)
-  .single();
-check("produção avançou o item até ENTREGUE", advanced.kitchen_status === "DELIVERED");
+// Avançar status exige login da cozinha: sem sessão, a RPC recusa.
+const { error: advanceError } = await sb.rpc("advance_kitchen_status", {
+  p_item_id: items[0].id,
+  p_status: "PREPARING",
+});
+check("sem login, ninguém avança pedido da cozinha", Boolean(advanceError));
 
 // 5) Dono recebe: comanda PAID com total, cashback creditado, auditoria
 const { data: closedTab } = await sb

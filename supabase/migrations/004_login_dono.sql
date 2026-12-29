@@ -98,3 +98,4 @@ begin
 end $$;
 grant execute on function device_ping(text, text, int, text, double precision, double precision)
   to anon, authenticated;
+revoke execute on function advance_kitchen_status(uuid, text) from public;

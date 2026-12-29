@@ -1,4 +1,4 @@
-/* ComandaFast — service worker mínimo (network-first).
+/* Kiosk — service worker mínimo (network-first).
    Mantém o app instalável sem servir cardápio velho em tablet de entrada. */
 const CACHE = "comandafast-v1";
 

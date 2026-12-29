@@ -38,7 +38,7 @@ export default function HomePage() {
             🧾
           </span>
           <div>
-            <p className="text-xl font-black leading-none">ComandaFast</p>
+            <p className="text-xl font-black leading-none">Kiosk</p>
             <p className="mt-1 text-sm text-slate-400">MVP de autoatendimento para trailers</p>
           </div>
         </div>

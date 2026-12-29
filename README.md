@@ -1,4 +1,4 @@
-# ComandaFast — MVP
+# Kiosk — MVP (antes ComandaFast)
 
 PWA ultra-leve de autoatendimento para mesas de trailers e lanchonetes.
 Roda em display touch de 8" em modo Kiosk e no celular do cliente via QR Code/NFC.
