@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DeviceLock from "@/components/DeviceLock";
+import KioskGuard from "@/components/KioskGuard";
 import Screensaver from "@/components/Screensaver";
 import { formatBRL, maskIdentifier, onlyDigits, uid } from "@/lib/format";
 import {
@@ -716,6 +717,22 @@ export default function MesaPage({
   return (
     <main className="min-h-dvh bg-ink text-white">
       {idle && <Screensaver ads={ads} onDismiss={() => setIdle(false)} />}
+      <KioskGuard
+        onTamper={(event) => {
+          if (supabase && store) {
+            supabase
+              .from("audit_logs")
+              .insert({
+                store_id: store.id,
+                actor: `mesa-${tableId}`,
+                action: event,
+                entity: "tables_devices",
+                details: { table_number: tableId },
+              })
+              .then(() => {});
+          }
+        }}
+      />
       {(!online || queuedCount > 0) && (
         <div className="sticky top-0 z-50 bg-amber-500 px-4 py-3 text-center font-black text-neutral-950">
           📡 {online ? "Reenviando pedido salvo..." : "Sem internet no momento."}

@@ -8,7 +8,7 @@ import { getSupabaseServer } from "@/lib/supabase-server";
  */
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
-  const { storeSlug, tableNumber, batteryLevel, wifiSsid } = body ?? {};
+  const { storeSlug, tableNumber, batteryLevel, wifiSsid, lat, lng } = body ?? {};
   if (!storeSlug || !tableNumber) {
     return NextResponse.json({ error: "storeSlug e tableNumber são obrigatórios" }, { status: 400 });
   }
@@ -27,6 +27,10 @@ export async function POST(request: Request) {
     patch.battery_level = Math.max(0, Math.min(100, Math.round(batteryLevel)));
   }
   if (typeof wifiSsid === "string" && wifiSsid) patch.last_wifi_ssid = wifiSsid;
+  if (typeof lat === "number" && typeof lng === "number") {
+    patch.last_lat = lat;
+    patch.last_lng = lng;
+  }
 
   const { error } = await supabase
     .from("tables_devices")
