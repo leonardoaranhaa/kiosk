@@ -1,5 +1,7 @@
 "use client";
 
+import AuthGuard from "@/components/AuthGuard";
+
 import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { elapsedLabel } from "@/lib/format";
 import { getLocalOrders, onLocalChange, saveLocalOrders } from "@/lib/local-store";
@@ -31,7 +33,7 @@ const STATUS_STYLE: Record<OrderStatus, string> = {
   cancelled: "border-white/10 bg-panel opacity-40",
 };
 
-export default function KdsPage({ params }: { params: Promise<{ storeSlug: string }> }) {
+function KdsPageInner({ params }: { params: Promise<{ storeSlug: string }> }) {
   const { storeSlug } = use(params);
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [store, setStore] = useState<Store | null>(null);
@@ -407,5 +409,30 @@ export default function KdsPage({ params }: { params: Promise<{ storeSlug: strin
         </section>
       )}
     </main>
+  );
+}
+
+export default function KdsPage({ params }: { params: Promise<{ storeSlug: string }> }) {
+  return (
+    <AuthGuardWrapper params={params} area="Cozinha (KDS)">
+      <KdsPageInner params={params} />
+    </AuthGuardWrapper>
+  );
+}
+
+function AuthGuardWrapper({
+  params,
+  area,
+  children,
+}: {
+  params: Promise<{ storeSlug: string }>;
+  area: string;
+  children: React.ReactNode;
+}) {
+  const { storeSlug } = use(params);
+  return (
+    <AuthGuard storeSlug={storeSlug} area={area}>
+      {children}
+    </AuthGuard>
   );
 }

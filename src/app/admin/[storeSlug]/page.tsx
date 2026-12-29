@@ -1,5 +1,7 @@
 "use client";
 
+import AuthGuard from "@/components/AuthGuard";
+
 import Link from "next/link";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { elapsedLabel, formatBRL, uid } from "@/lib/format";
@@ -25,7 +27,7 @@ const GRADIENTS = [
   { label: "Rosa", value: "from-pink-500 via-rose-600 to-red-700" },
 ];
 
-export default function AdminPage({ params }: { params: Promise<{ storeSlug: string }> }) {
+function AdminPageInner({ params }: { params: Promise<{ storeSlug: string }> }) {
   const { storeSlug } = use(params);
   const [store, setStore] = useState<Store | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
@@ -851,5 +853,30 @@ export default function AdminPage({ params }: { params: Promise<{ storeSlug: str
         </div>
       )}
     </main>
+  );
+}
+
+export default function AdminPage({ params }: { params: Promise<{ storeSlug: string }> }) {
+  return (
+    <AuthGuardWrapper params={params} area="Painel do dono">
+      <AdminPageInner params={params} />
+    </AuthGuardWrapper>
+  );
+}
+
+function AuthGuardWrapper({
+  params,
+  area,
+  children,
+}: {
+  params: Promise<{ storeSlug: string }>;
+  area: string;
+  children: React.ReactNode;
+}) {
+  const { storeSlug } = use(params);
+  return (
+    <AuthGuard storeSlug={storeSlug} area={area}>
+      {children}
+    </AuthGuard>
   );
 }
