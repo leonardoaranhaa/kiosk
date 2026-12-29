@@ -37,6 +37,9 @@ export default function AdminPage({ params }: { params: Promise<{ storeSlug: str
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [productForm, setProductForm] = useState({ name: "", price: "", category_id: "" });
   const [newCategory, setNewCategory] = useState("");
+  const [auditLogs, setAuditLogs] = useState<
+    { id: string; actor: string; action: string; created_at: string }[]
+  >([]);
   const [now, setNow] = useState(() => Date.now());
   const [toast, setToast] = useState("");
   const [form, setForm] = useState({
@@ -113,6 +116,13 @@ export default function AdminPage({ params }: { params: Promise<{ storeSlug: str
       setAds((adsRes.data ?? []).map((row: any, i: number) => mapAd(row, i)));
       setDevices(mappedDevices);
       setCustomersCount(customersRes.count ?? 0);
+      const { data: auditData } = await supabase
+        .from("audit_logs")
+        .select("id, actor, action, created_at")
+        .eq("store_id", loadedStore.id)
+        .order("created_at", { ascending: false })
+        .limit(8);
+      setAuditLogs(auditData ?? []);
       const loadedCategories = (categoriesRes.data ?? []).map((row: any) => ({
         id: row.id,
         name: row.name,
@@ -408,6 +418,28 @@ export default function AdminPage({ params }: { params: Promise<{ storeSlug: str
     setToast("🗂️ Categoria criada.");
   }
 
+  async function togglePaymentMode() {
+    if (!store) return;
+    const next = store.payment_mode === "PREPAID" ? "POSTPAID" : "PREPAID";
+    setStore({ ...store, payment_mode: next });
+    if (supabase) {
+      await supabase.from("stores").update({ payment_mode: next }).eq("id", store.id);
+      await supabase.from("audit_logs").insert({
+        store_id: store.id,
+        actor: "admin",
+        action: "payment_mode_changed",
+        entity: "stores",
+        entity_id: store.id,
+        details: { payment_mode: next },
+      });
+    }
+    setToast(
+      next === "PREPAID"
+        ? "💳 Modo pré-pago ligado: pedido só vai pra cozinha depois de pagar."
+        : "🧾 Modo pós-pago ligado: comanda aberta, paga no final."
+    );
+  }
+
   return (
     <main className="min-h-dvh bg-ink px-4 py-5 text-white sm:px-6">
       <header className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
@@ -543,6 +575,46 @@ export default function AdminPage({ params }: { params: Promise<{ storeSlug: str
                 </div>
               ))}
             </div>
+          )}
+        </article>
+      </section>
+
+      <section className="mx-auto mt-6 grid max-w-7xl gap-6 xl:grid-cols-2">
+        <article className="rounded-3xl border border-white/10 bg-panel p-6">
+          <h2 className="text-2xl font-black">💳 Modo de pagamento</h2>
+          <p className="mt-2 text-slate-300">
+            {store?.payment_mode === "PREPAID"
+              ? "Pré-pago (trailer de rua): o pedido só cai na cozinha depois do Pix/NFC aprovado. Zero calote."
+              : "Pós-pago (bar/espetinho): comanda aberta a noite toda, cliente paga no final."}
+          </p>
+          <button
+            type="button"
+            onClick={togglePaymentMode}
+            className="mt-4 min-h-14 rounded-2xl bg-brand px-6 font-black text-neutral-950 active:scale-[0.98]"
+          >
+            Mudar para {store?.payment_mode === "PREPAID" ? "pós-pago" : "pré-pago"}
+          </button>
+        </article>
+        <article className="rounded-3xl border border-white/10 bg-panel p-6">
+          <h2 className="text-2xl font-black">🕵️ Auditoria recente</h2>
+          {auditLogs.length === 0 ? (
+            <p className="mt-3 text-slate-300">Nenhum evento registrado ainda.</p>
+          ) : (
+            <ul className="mt-3 space-y-2 text-sm font-bold text-slate-300">
+              {auditLogs.map((log) => (
+                <li key={log.id} className="flex justify-between gap-3 rounded-xl bg-white/5 px-4 py-2.5">
+                  <span>
+                    {log.actor} · {log.action}
+                  </span>
+                  <span className="text-slate-500">
+                    {new Date(log.created_at).toLocaleTimeString("pt-BR", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </article>
       </section>

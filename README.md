@@ -111,3 +111,28 @@ public/manifest.webmanifest               # PWA instalável
 3. PIX real com webhook de confirmação.
 4. Impressão de pedido na cozinha como fallback do KDS.
 5. QR Code impresso por mesa apontando para `/mesa/[slug]/[mesa]`.
+
+## Blindagem nível produção (28/12/2026)
+
+Migração `supabase/migrations/002_hardening.sql` (rodar depois do schema):
+
+- **Zero trust no cliente**: pedido e pagamento passam por RPCs
+  (`create_order`, `complete_payment`) que buscam o preço em `products`,
+  recalculam totais no banco (trigger) e rodam em transação atômica.
+- **Pré-pago vs pós-pago** por loja (`stores.payment_mode`): no pré-pago o
+  item nasce `AWAITING_PAYMENT` e só entra no KDS após pagamento aprovado.
+- **Idempotência**: `payments.idempotency_key` e
+  `order_items.client_request_id` únicos — clique duplo, retry da fila
+  offline e webhook duplicado não duplicam nada.
+- **Offline-first na mesa**: fila local com backoff exponencial e banner
+  "aguardando rede"; reenvio automático quando o Wi-Fi/4G voltar.
+- **Polling de contingência** do Pix a cada 5s + badge de conexão e
+  reconexão com ressincronização no KDS.
+- **RLS endurecido**: anon não escreve direto em pedidos/pagamentos nem
+  altera saldo/comanda; mutações só via RPC. `audit_logs` registra
+  pedidos, pagamentos, status da cozinha e mudanças de modo.
+- UX de rua: skeletons, ErrorBoundary em português, botões com estado
+  ocupado e erro amigável sem tela branca.
+
+Pendente para produção real: auth do dono (admin/KDS), service_role só no
+servidor restringindo as RPCs sensíveis, gateway Pix/Tap to Pay de verdade.

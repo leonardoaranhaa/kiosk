@@ -4,8 +4,9 @@ import { getSupabaseServer } from "@/lib/supabase-server";
 /**
  * Cria a cobrança Pix da comanda.
  * TODO produção: trocar o payload mock pela chamada ao gateway
- * (Mercado Pago / Asaas / Efí) e guardar o id da cobrança em
- * payments.external_reference. O webhook confirma em
+ * (Mercado Pago / Asaas / Efí). O valor gravado é calculado no banco
+ * (RPC create_pix_payment soma os itens) — o amountCents do cliente é
+ * só referência de exibição. O webhook confirma em
  * POST /api/webhooks/payments.
  * Body: { storeSlug, tabId?, amountCents }
  */
@@ -14,7 +15,10 @@ export async function POST(request: Request) {
   const { storeSlug, tabId, amountCents } = body ?? {};
   const amount = Math.round(Number(amountCents ?? 0)) / 100;
   if (!storeSlug || amount <= 0) {
-    return NextResponse.json({ error: "storeSlug e amountCents são obrigatórios" }, { status: 400 });
+    return NextResponse.json(
+      { error: "storeSlug e amountCents são obrigatórios" },
+      { status: 400 }
+    );
   }
 
   const externalReference = `comandafast-${storeSlug}-${Date.now()}`;
@@ -25,28 +29,15 @@ export async function POST(request: Request) {
 
   const supabase = getSupabaseServer();
   let paymentId: string | null = null;
+  let serverAmount = amount;
   if (supabase && tabId) {
-    const { data: tab } = await supabase
-      .from("tabs")
-      .select("store_id")
-      .eq("id", tabId)
-      .maybeSingle();
-    if (tab) {
-      const { data } = await supabase
-        .from("payments")
-        .insert({
-          store_id: tab.store_id,
-          tab_id: tabId,
-          method: "PIX",
-          amount,
-          status: "PENDING",
-          external_reference: externalReference,
-          qr_code_payload: qrCodePayload,
-        })
-        .select("id")
-        .single();
-      paymentId = data?.id ?? null;
-    }
+    const { data } = await supabase.rpc("create_pix_payment", {
+      p_tab_id: tabId,
+      p_external_reference: externalReference,
+      p_qr_code_payload: qrCodePayload,
+    });
+    paymentId = data?.payment_id ?? null;
+    if (typeof data?.amount === "number") serverAmount = data.amount;
   }
 
   return NextResponse.json({
@@ -55,6 +46,6 @@ export async function POST(request: Request) {
     paymentId,
     externalReference,
     qrCodePayload,
-    amount,
+    amount: serverAmount,
   });
 }

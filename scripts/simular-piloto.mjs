@@ -62,46 +62,34 @@ for (let i = 0; i < totalTabs; i++) {
   createdTabIds.push(tab.id);
 
   const lines = Math.round(rand(1, 4));
-  let subtotal = 0;
-  for (let j = 0; j < lines; j++) {
-    const product = pick(products);
-    const quantity = Math.random() < 0.3 ? 2 : 1;
-    subtotal += Number(product.price) * quantity;
-    itemsCount += quantity;
-    await supabase.from("order_items").insert({
-      store_id: store.id,
-      tab_id: tab.id,
-      product_id: product.id,
-      product_name: product.name,
-      unit_price: product.price,
-      quantity,
-      kitchen_status: "DELIVERED",
-    });
-  }
-  const cashback = Math.round(subtotal * (Number(store.cashback_percentage) / 100) * 100) / 100;
-  cashbackGenerated += cashback;
-  revenue += subtotal;
-  await supabase.from("payments").insert({
-    store_id: store.id,
-    tab_id: tab.id,
-    method: Math.random() < 0.8 ? "PIX" : "NFC_CARD",
-    amount: subtotal,
-    status: "APPROVED",
+  const chosen = Array.from({ length: lines }, () => ({
+    product: pick(products),
+    quantity: Math.random() < 0.3 ? 2 : 1,
+  }));
+  const { data: orderResult, error: orderError } = await supabase.rpc("create_order", {
+    p_tab_id: tab.id,
+    p_client_request_id: `sim-${Date.now()}-${i}`,
+    p_items: chosen.map((line) => ({
+      product_id: line.product.id,
+      quantity: line.quantity,
+    })),
   });
-  await supabase
-    .from("tabs")
-    .update({
-      status: "PAID",
-      subtotal,
-      cashback_used: 0,
-      total: subtotal,
-      closed_at: new Date().toISOString(),
-    })
-    .eq("id", tab.id);
-  await supabase
-    .from("customers")
-    .update({ cashback_balance: cashback })
-    .eq("id", customer.id);
+  if (orderError) throw new Error(orderError.message);
+  const subtotal = chosen.reduce(
+    (sum, line) => sum + Number(line.product.price) * line.quantity,
+    0
+  );
+  itemsCount += chosen.reduce((sum, line) => sum + line.quantity, 0);
+  const { data: payResult, error: payError } = await supabase.rpc("complete_payment", {
+    p_tab_id: tab.id,
+    p_method: Math.random() < 0.8 ? "PIX" : "NFC_CARD",
+    p_idempotency_key: `sim-pay-${Date.now()}-${i}`,
+    p_use_cashback: true,
+    p_qr_code_payload: null,
+  });
+  if (payError) throw new Error(payError.message);
+  cashbackGenerated += Number(payResult.cashback_earned ?? 0);
+  revenue += subtotal;
 }
 
 const avgTicket = revenue / totalTabs;
@@ -119,4 +107,4 @@ console.log(
 // limpeza completa dos dados de simulação
 for (const id of createdTabIds) await supabase.from("tabs").delete().eq("id", id);
 for (const id of createdCustomerIds) await supabase.from("customers").delete().eq("id", id);
-console.log("\nDados de simulação removidos. Banco voltou ao estado do seed.");
+console.log("\nLimpeza tentada; se o RLS bloquear, os dados de simulação ficam marcados pelo WhatsApp 1498888xxxx.");

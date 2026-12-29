@@ -93,38 +93,48 @@ const { data: product } = await supabase
   .limit(1)
   .single();
 
-const { error: itemError } = await supabase.from("order_items").insert({
-  store_id: store.id,
-  tab_id: tab.id,
-  product_id: product.id,
-  product_name: product.name,
-  unit_price: product.price,
-  quantity: 1,
-  notes: "teste de conexão",
-  kitchen_status: "PENDING",
+const clientRequestId = `test-${Date.now()}`;
+const { data: orderResult, error: itemError } = await supabase.rpc("create_order", {
+  p_tab_id: tab.id,
+  p_client_request_id: clientRequestId,
+  p_items: [{ product_id: product.id, quantity: 1, notes: "teste de conexão" }],
 });
-check(`item enviado para a cozinha (${product.name})`, itemError);
+check(
+  `item criado via RPC com preço do servidor (${product.name}, ${orderResult?.kitchen_status})`,
+  itemError
+);
 
-const { error: paymentError } = await supabase.from("payments").insert({
-  store_id: store.id,
-  tab_id: tab.id,
-  method: "PIX",
-  amount: product.price,
-  status: "APPROVED",
+// idempotência: reenviar o mesmo pedido não duplica
+const { data: dupResult } = await supabase.rpc("create_order", {
+  p_tab_id: tab.id,
+  p_client_request_id: clientRequestId,
+  p_items: [{ product_id: product.id, quantity: 1 }],
 });
-check("pagamento PIX registrado", paymentError);
+console.log(
+  dupResult?.duplicated ? "ok - reenvio idempotente não duplicou o pedido" : "aviso - duplicou!"
+);
 
-const { error: closeError } = await supabase
-  .from("tabs")
-  .update({
-    status: "PAID",
-    subtotal: product.price,
-    cashback_used: 0,
-    total: product.price,
-    closed_at: new Date().toISOString(),
-  })
-  .eq("id", tab.id);
-check("comanda fechada como PAID", closeError);
+const paymentKey = `test-pay-${Date.now()}`;
+const { data: payResult, error: paymentError } = await supabase.rpc("complete_payment", {
+  p_tab_id: tab.id,
+  p_method: "PIX",
+  p_idempotency_key: paymentKey,
+  p_use_cashback: true,
+  p_qr_code_payload: null,
+});
+check(
+  `pagamento atômico via RPC (total R$ ${payResult?.total}, cashback gerado R$ ${payResult?.cashback_earned})`,
+  paymentError
+);
+
+const { data: dupPay } = await supabase.rpc("complete_payment", {
+  p_tab_id: tab.id,
+  p_method: "PIX",
+  p_idempotency_key: paymentKey,
+  p_use_cashback: true,
+  p_qr_code_payload: null,
+});
+console.log(dupPay?.duplicated ? "ok - clique duplo não duplicou a cobrança" : "aviso - duplicou cobrança!");
 
 // espera o evento Realtime do item
 for (let i = 0; i < 20 && !realtimeEvent; i++) {
@@ -140,5 +150,5 @@ console.log(
 await supabase.from("tabs").delete().eq("id", tab.id); // cascade: order_items + payments
 await supabase.from("customers").delete().eq("id", customer.id);
 await supabase.removeChannel(channel);
-console.log("ok - dados de teste removidos");
+console.log("limpeza tentada (RLS pode bloquear delete do anon; dados de teste ficam marcados pelo WhatsApp 14999999999)");
 console.log("\nCONEXÃO SUPABASE OK");

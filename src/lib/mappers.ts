@@ -51,6 +51,7 @@ export function mapStore(row: any): Store {
     wifi_ssid: row.wifi_ssid ?? null,
     cashback_percentage: Number(row.cashback_percentage ?? 5),
     pix_key: row.pix_key ?? null,
+    payment_mode: row.payment_mode === "PREPAID" ? "PREPAID" : "POSTPAID",
     is_active: row.is_active !== false,
   };
 }
@@ -117,6 +118,7 @@ export function mapTab(row: any, tableNumber = "?"): Tab {
 }
 
 const KITCHEN_TO_UI: Record<string, OrderStatus> = {
+  AWAITING_PAYMENT: "awaiting_payment",
   PENDING: "pending",
   PREPARING: "preparing",
   READY: "ready",
@@ -124,6 +126,7 @@ const KITCHEN_TO_UI: Record<string, OrderStatus> = {
 };
 
 export const UI_TO_KITCHEN: Record<OrderStatus, string> = {
+  awaiting_payment: "AWAITING_PAYMENT",
   pending: "PENDING",
   preparing: "PREPARING",
   ready: "READY",

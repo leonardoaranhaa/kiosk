@@ -24,20 +24,14 @@ export async function POST(request: Request) {
   const supabase = getSupabaseServer();
   if (!supabase) return NextResponse.json({ ok: true, demo: true });
 
-  let query = supabase.from("payments").update({ status });
-  query = paymentId
-    ? query.eq("id", paymentId)
-    : query.eq("external_reference", externalReference);
-  const { data: payments, error } = await query.select("id, tab_id");
+  // Idempotente: webhook duplicado encontra o pagamento já confirmado e não
+  // fecha nada de novo. A RPC também libera a cozinha no modo pré-pago.
+  const reference = externalReference ?? paymentId;
+  const { data, error } = await supabase.rpc("confirm_external_payment", {
+    p_external_reference: reference,
+    p_status: status,
+  });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  if (status === "APPROVED") {
-    for (const payment of payments ?? []) {
-      await supabase
-        .from("tabs")
-        .update({ status: "PAID", closed_at: new Date().toISOString() })
-        .eq("id", payment.tab_id);
-    }
-  }
-  return NextResponse.json({ ok: true, updated: payments?.length ?? 0 });
+  return NextResponse.json({ ok: true, updated: data?.updated ?? 0 });
 }

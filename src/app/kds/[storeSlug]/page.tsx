@@ -14,6 +14,7 @@ const NEXT_STATUS: Partial<Record<OrderStatus, { next: OrderStatus; label: strin
 };
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
+  awaiting_payment: "Aguardando pagamento",
   pending: "Novo pedido",
   preparing: "Preparando",
   ready: "Pronto para entregar",
@@ -22,6 +23,7 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
 };
 
 const STATUS_STYLE: Record<OrderStatus, string> = {
+  awaiting_payment: "border-white/10 bg-panel opacity-40",
   pending: "border-red-400/50 bg-red-500/10",
   preparing: "border-amber-400/50 bg-amber-500/10",
   ready: "border-emerald-400/60 bg-emerald-500/15",
@@ -37,6 +39,9 @@ export default function KdsPage({ params }: { params: Promise<{ storeSlug: strin
   const [now, setNow] = useState(() => Date.now());
   const [soundOn, setSoundOn] = useState(false);
   const [showDelivered, setShowDelivered] = useState(false);
+  const [connection, setConnection] = useState<"connecting" | "connected" | "reconnecting">(
+    supabase ? "connecting" : "connected"
+  );
   const knownIds = useRef<Set<string>>(new Set());
   const soundOnRef = useRef(false);
 
@@ -156,7 +161,7 @@ export default function KdsPage({ params }: { params: Promise<{ storeSlug: strin
                   }
                 }
                 const item = mapOrderItem(payload.new, tableNumber ?? "?");
-                if (!knownIds.current.has(item.id)) beep();
+                if (item.status === "pending" && !knownIds.current.has(item.id)) beep();
                 knownIds.current.add(item.id);
                 setOrders((current) =>
                   current.some((existing) => existing.id === item.id)
@@ -169,16 +174,25 @@ export default function KdsPage({ params }: { params: Promise<{ storeSlug: strin
                   payload.new,
                   tableByTab.current.get(row.tab_id) ?? "?"
                 );
-                setOrders((current) =>
-                  current.map((existing) => (existing.id === item.id ? item : existing))
-                );
+                setOrders((current) => {
+                  const before = current.find((existing) => existing.id === item.id);
+                  if (before?.status === "awaiting_payment" && item.status === "pending") beep();
+                  return current.map((existing) => (existing.id === item.id ? item : existing));
+                });
               } else if (payload.eventType === "DELETE") {
                 const row = payload.old as { id: string };
                 setOrders((current) => current.filter((existing) => existing.id !== row.id));
               }
             }
           )
-          .subscribe();
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") {
+              setConnection("connected");
+              loadFromSupabase(); // ressincroniza o que chegou durante a queda
+            } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+              setConnection("reconnecting");
+            }
+          });
       });
       return () => {
         cancelled = true;
@@ -207,10 +221,10 @@ export default function KdsPage({ params }: { params: Promise<{ storeSlug: strin
     setOrders((current) => current.map((existing) => (existing.id === item.id ? updated : existing)));
 
     if (supabase) {
-      await supabase
-        .from("order_items")
-        .update({ kitchen_status: UI_TO_KITCHEN[action.next] })
-        .eq("id", item.id);
+      await supabase.rpc("advance_kitchen_status", {
+        p_item_id: item.id,
+        p_status: UI_TO_KITCHEN[action.next],
+      });
     } else {
       saveLocalOrders(
         storeSlug,
@@ -223,6 +237,7 @@ export default function KdsPage({ params }: { params: Promise<{ storeSlug: strin
 
   const visible = useMemo(() => {
     const rank: Record<OrderStatus, number> = {
+      awaiting_payment: 5,
       pending: 0,
       preparing: 1,
       ready: 2,
@@ -230,7 +245,10 @@ export default function KdsPage({ params }: { params: Promise<{ storeSlug: strin
       cancelled: 4,
     };
     return orders
-      .filter((item) => showDelivered || item.status !== "delivered")
+      .filter(
+        (item) =>
+          item.status !== "awaiting_payment" && (showDelivered || item.status !== "delivered")
+      )
       .sort((a, b) => {
         const byStatus = rank[a.status] - rank[b.status];
         if (byStatus !== 0) return byStatus;
@@ -243,6 +261,7 @@ export default function KdsPage({ params }: { params: Promise<{ storeSlug: strin
       pending: orders.filter((o) => o.status === "pending").length,
       preparing: orders.filter((o) => o.status === "preparing").length,
       ready: orders.filter((o) => o.status === "ready").length,
+      awaiting: orders.filter((o) => o.status === "awaiting_payment").length,
     }),
     [orders]
   );
@@ -267,6 +286,24 @@ export default function KdsPage({ params }: { params: Promise<{ storeSlug: strin
           </div>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
+          <span
+            className={`rounded-full px-4 py-2 font-black ${
+              connection === "connected"
+                ? "bg-emerald-500/15 text-emerald-300"
+                : "animate-pulse bg-red-500/20 text-red-300"
+            }`}
+          >
+            {connection === "connected"
+              ? "🟢 CONECTADO"
+              : connection === "connecting"
+                ? "🟡 CONECTANDO..."
+                : "🔴 RECONECTANDO — confira o Wi-Fi"}
+          </span>
+          {counts.awaiting > 0 && (
+            <span className="rounded-full bg-white/10 px-4 py-2 font-black text-slate-300">
+              💳 {counts.awaiting} aguardando pagamento
+            </span>
+          )}
           <span className="rounded-full bg-red-500/15 px-4 py-2 font-black text-red-300">
             🔴 {counts.pending} novo(s)
           </span>

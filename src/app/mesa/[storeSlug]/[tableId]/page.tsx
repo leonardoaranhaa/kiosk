@@ -22,6 +22,13 @@ import {
   mapTab,
   toReais,
 } from "@/lib/mappers";
+import {
+  backoffMs,
+  enqueueOrder,
+  flushQueue,
+  loadQueue,
+  postOrder,
+} from "@/lib/offline-queue";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type {
   Customer,
@@ -115,6 +122,9 @@ export default function MesaPage({
   const [nfcState, setNfcState] = useState<"idle" | "processing" | "approved">("idle");
   const [paidSummary, setPaidSummary] = useState<PaidSummary | null>(null);
   const [busy, setBusy] = useState(false);
+  const [queuedCount, setQueuedCount] = useState(0);
+  const [online, setOnline] = useState(true);
+  const paymentKeyRef = useRef<string | null>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -184,6 +194,37 @@ export default function MesaPage({
       clearInterval(timer);
     };
   }, [storeSlug, tableId]);
+
+  // Fila offline-first: reenvia pedidos salvos quando a rede voltar.
+  useEffect(() => {
+    setOnline(navigator.onLine);
+    setQueuedCount(loadQueue().length);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+    const tryFlush = async () => {
+      const { sent, remaining } = await flushQueue();
+      if (cancelled) return;
+      setQueuedCount(remaining.length);
+      if (sent > 0) setToast("📡 Pedido enviado para a cozinha!");
+      if (remaining.length > 0) {
+        timer = setTimeout(tryFlush, backoffMs(remaining[0].attempts));
+      }
+    };
+    const onOnline = () => {
+      setOnline(true);
+      tryFlush();
+    };
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    tryFlush();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     resetIdleTimer();
@@ -465,26 +506,46 @@ export default function MesaPage({
     }));
 
     if (supabase) {
-      const payload = items.map((item) => ({
-        store_id: item.store_id,
-        tab_id: item.tab_id,
-        product_id: item.product_id,
-        product_name: item.product_name,
-        unit_price: toReais(item.unit_price_cents),
-        quantity: item.quantity,
-        notes: item.notes || null,
-        kitchen_status: "PENDING",
-      }));
-      const { data, error: insertError } = await supabase
-        .from("order_items")
-        .insert(payload)
-        .select();
-      if (insertError) throw insertError;
-      const saved = (data ?? []).map((row: any) => mapOrderItem(row, tableId));
-      const result = saved.length > 0 ? saved : items;
-      setSentItems((current) => [...current, ...result]);
-      setCart([]);
-      return result;
+      const clientRequestId =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : uid("req");
+      const order = {
+        clientRequestId,
+        tabId: tab.id,
+        items: cart.map((line) => ({
+          productId: line.product.id,
+          quantity: line.quantity,
+          notes: line.notes.trim() || undefined,
+        })),
+      };
+      const prepaid = store?.payment_mode === "PREPAID";
+      try {
+        const result = await postOrder({ ...order, createdAt: Date.now(), attempts: 0 });
+        const saved = (result.items ?? []).map((row: any) => mapOrderItem(row, tableId));
+        const finalItems =
+          saved.length > 0
+            ? saved
+            : items.map((item) => ({
+                ...item,
+                status: prepaid ? ("awaiting_payment" as const) : item.status,
+              }));
+        setSentItems((current) => [...current, ...finalItems]);
+        setCart([]);
+        return finalItems;
+      } catch {
+        // Sem rede: salva na fila local e reenvia sozinho quando voltar.
+        const queue = enqueueOrder(order);
+        setQueuedCount(queue.length);
+        const optimistic = items.map((item) => ({
+          ...item,
+          status: prepaid ? ("awaiting_payment" as const) : item.status,
+        }));
+        setSentItems((current) => [...current, ...optimistic]);
+        setCart([]);
+        setToast("📡 Sem rede agora: pedido salvo e será enviado automaticamente.");
+        return optimistic;
+      }
     }
 
     appendLocalOrders(storeSlug, items);
@@ -498,7 +559,13 @@ export default function MesaPage({
     setError("");
     try {
       await sendCartToKitchen();
-      setToast("Pedido enviado para a cozinha! 👨‍🍳");
+      if (store?.payment_mode === "PREPAID") {
+        setToast("Pedido registrado! Pague para liberar na cozinha. 💳");
+        setStep("checkout");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        setToast("Pedido enviado para a cozinha! 👨‍🍳");
+      }
     } catch {
       setError("Não consegui enviar o pedido. Tente novamente.");
     } finally {
@@ -521,84 +588,105 @@ export default function MesaPage({
   }
 
   async function completePayment(method: PaymentMethod) {
-    if (!tab || !customer) return;
-    const earned = Math.floor((totalDue * cashbackPercentage) / 100);
-    const closedTab: Tab = {
-      ...tab,
-      status: "PAID",
-      subtotal_cents: sentTotal,
-      cashback_used_cents: cashbackApplied,
-      total_cents: totalDue,
-      closed_at: new Date().toISOString(),
-    };
-    const updatedCustomer: Customer = {
-      ...customer,
-      cashback_balance_cents: cashbackBalance - cashbackApplied + earned,
-      total_orders: customer.total_orders + 1,
-    };
-
-    try {
-      if (supabase) {
-        const payments = [
-          {
-            store_id: tab.store_id,
-            tab_id: tab.id,
-            method,
-            amount: toReais(totalDue),
-            status: "APPROVED",
-            qr_code_payload: method === "PIX" ? pixCode : null,
-          },
-          ...(cashbackApplied > 0
-            ? [
-                {
-                  store_id: tab.store_id,
-                  tab_id: tab.id,
-                  method: "CASHBACK" as const,
-                  amount: toReais(cashbackApplied),
-                  status: "APPROVED",
-                  qr_code_payload: null,
-                },
-              ]
-            : []),
-        ];
-        await supabase.from("payments").insert(payments);
-        await supabase
-          .from("tabs")
-          .update({
-            status: "PAID",
-            subtotal: toReais(sentTotal),
-            cashback_used: toReais(cashbackApplied),
-            total: toReais(totalDue),
-            closed_at: closedTab.closed_at,
-          })
-          .eq("id", tab.id);
-        await supabase
-          .from("customers")
-          .update({
-            cashback_balance: toReais(updatedCustomer.cashback_balance_cents),
-            total_orders: updatedCustomer.total_orders,
-            last_visit_at: new Date().toISOString(),
-          })
-          .eq("id", customer.id);
-      } else {
-        upsertLocalTab(storeSlug, closedTab);
-      }
-    } catch {
-      // Pagamento já confirmado na tela: não travar o cliente por falha de registro.
+    if (!tab || !customer || busy) return;
+    setBusy(true);
+    setError("");
+    // Chave de idempotência estável por comanda: clique duplo não duplica.
+    if (!paymentKeyRef.current) {
+      paymentKeyRef.current =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : uid("pay");
     }
-
-    setTab(closedTab);
-    setCustomer(updatedCustomer);
-    setPaidSummary({
-      method,
+    let server = {
       subtotalCents: sentTotal,
       cashbackUsedCents: cashbackApplied,
       totalPaidCents: totalDue,
-      cashbackEarnedCents: earned,
+      cashbackEarnedCents: Math.floor((totalDue * cashbackPercentage) / 100),
+    };
+    try {
+      if (supabase) {
+        const response = await fetch("/api/payments/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tabId: tab.id,
+            method,
+            idempotencyKey: paymentKeyRef.current,
+            useCashback,
+            qrCodePayload: method === "PIX" ? pixCode : null,
+          }),
+        });
+        if (!response.ok) throw new Error("pagamento recusado");
+        const data = await response.json();
+        if (typeof data.total === "number") {
+          server = {
+            subtotalCents: Math.round(data.subtotal * 100),
+            cashbackUsedCents: Math.round(data.cashback_used * 100),
+            totalPaidCents: Math.round(data.total * 100),
+            cashbackEarnedCents: Math.round(data.cashback_earned * 100),
+          };
+        }
+      } else {
+        upsertLocalTab(storeSlug, {
+          ...tab,
+          status: "PAID",
+          subtotal_cents: sentTotal,
+          cashback_used_cents: cashbackApplied,
+          total_cents: totalDue,
+          closed_at: new Date().toISOString(),
+        });
+      }
+    } catch {
+      setError(
+        "Não consegui confirmar o pagamento. Confira a conexão e toque em pagar de novo — não será cobrado em dobro."
+      );
+      setBusy(false);
+      return;
+    }
+    setSentItems((current) =>
+      current.map((item) =>
+        item.status === "awaiting_payment" ? { ...item, status: "pending" as const } : item
+      )
+    );
+    setCustomer({
+      ...customer,
+      cashback_balance_cents:
+        cashbackBalance - server.cashbackUsedCents + server.cashbackEarnedCents,
+      total_orders: customer.total_orders + 1,
     });
+    setPaidSummary({ method, ...server });
     setStep("done");
+    setBusy(false);
     window.scrollTo({ top: 0 });
   }
+
+  // Polling de contingência no checkout: se o pagamento confirmar por fora
+  // (webhook), a tela fecha mesmo com o WebSocket oscilando.
+  useEffect(() => {
+    if (step !== "checkout" || !supabase || !tab) return;
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(`/api/payments/status?tabId=${tab.id}`);
+        const data = await response.json();
+        if (data.status === "PAID") {
+          setToast("✅ Pagamento confirmado!");
+          setPaidSummary({
+            method: paymentMethod,
+            subtotalCents: sentTotal,
+            cashbackUsedCents: cashbackApplied,
+            totalPaidCents: totalDue,
+            cashbackEarnedCents: Math.floor((totalDue * cashbackPercentage) / 100),
+          });
+          setStep("done");
+        }
+      } catch {
+        // rede oscilando: tenta de novo em 5s
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, tab?.id]);
 
   function simulateNfc() {
     setNfcState("processing");
@@ -620,6 +708,7 @@ export default function MesaPage({
     setNfcState("idle");
     setUseCashback(true);
     setCategory("Todos");
+    paymentKeyRef.current = null;
   }
 
   if (locked) return <DeviceLock storeSlug={storeSlug} tableId={tableId} />;
@@ -627,6 +716,13 @@ export default function MesaPage({
   return (
     <main className="min-h-dvh bg-ink text-white">
       {idle && <Screensaver ads={ads} onDismiss={() => setIdle(false)} />}
+      {(!online || queuedCount > 0) && (
+        <div className="sticky top-0 z-50 bg-amber-500 px-4 py-3 text-center font-black text-neutral-950">
+          📡 {online ? "Reenviando pedido salvo..." : "Sem internet no momento."}
+          {queuedCount > 0 &&
+            ` ${queuedCount} pedido(s) aguardando rede para enviar à cozinha — não feche esta tela.`}
+        </div>
+      )}
 
       <header className="sticky top-0 z-40 border-b border-white/10 bg-ink/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">

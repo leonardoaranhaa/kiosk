@@ -3,7 +3,14 @@
  * reais, kitchen_status em maiúsculas); a conversão fica em lib/mappers.ts.
  * Na UI, dinheiro é sempre centavos (inteiro) para não ter erro de float.
  */
-export type OrderStatus = "pending" | "preparing" | "ready" | "delivered" | "cancelled";
+export type OrderStatus =
+  | "awaiting_payment"
+  | "pending"
+  | "preparing"
+  | "ready"
+  | "delivered"
+  | "cancelled";
+export type PaymentMode = "PREPAID" | "POSTPAID";
 export type TabStatus = "OPEN" | "AWAITING_PAYMENT" | "PAID" | "CANCELLED";
 export type PaymentMethod = "PIX" | "NFC_CARD" | "CASHBACK";
 export type DeviceType = "DISPLAY_TOUCH" | "NFC_QR_ONLY";
@@ -15,6 +22,7 @@ export interface Store {
   wifi_ssid: string | null;
   cashback_percentage: number;
   pix_key: string | null;
+  payment_mode: PaymentMode;
   is_active: boolean;
 }
 
