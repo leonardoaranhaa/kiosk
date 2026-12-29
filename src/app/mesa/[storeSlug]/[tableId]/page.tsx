@@ -121,6 +121,11 @@ export default function MesaPage({
   const [useCashback, setUseCashback] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("PIX");
   const [nfcState, setNfcState] = useState<"idle" | "processing" | "approved">("idle");
+  const [pixCharge, setPixCharge] = useState<{
+    payload: string;
+    mock: boolean;
+    qrImage: string | null;
+  } | null>(null);
   const [paidSummary, setPaidSummary] = useState<PaidSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -155,9 +160,11 @@ export default function MesaPage({
   const cashbackBalance = customer?.cashback_balance_cents ?? 0;
   const cashbackApplied = useCashback ? Math.min(cashbackBalance, sentTotal) : 0;
   const totalDue = Math.max(0, sentTotal - cashbackApplied);
-  const pixCode = `00020101021226880014BR.GOV.BCB.PIX0136comandafast-${storeSlug}-mesa-${tableId}52040000530398654${String(
-    totalDue
-  ).padStart(10, "0")}5802BR5913COMANDAFAST6006BAURU62070503***6304MOCK`;
+  const pixCode =
+    pixCharge?.payload ??
+    `00020101021226880014BR.GOV.BCB.PIX0136kiosk-${storeSlug}-mesa-${tableId}52040000530398654${String(
+      totalDue
+    ).padStart(10, "0")}5802BR5905KIOSK6006BAURU62070503***6304MOCK`;
 
   const resetIdleTimer = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
@@ -689,6 +696,47 @@ export default function MesaPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, tab?.id]);
 
+  // Gera a cobrança Pix no servidor ao abrir o checkout: com gateway
+  // configurado vem o copia-e-cola real; sem gateway, payload mock.
+  useEffect(() => {
+    if (step !== "checkout" || paymentMethod !== "PIX" || !tab || totalDue <= 0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/payments/pix", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            storeSlug,
+            tabId: tab.id,
+            amountCents: totalDue,
+            cashbackCents: cashbackApplied,
+          }),
+        });
+        const data = await response.json();
+        if (cancelled || !data.qrCodePayload) return;
+        let qrImage: string | null = null;
+        try {
+          const QRCode = (await import("qrcode")).default;
+          qrImage = await QRCode.toDataURL(data.qrCodePayload, {
+            width: 320,
+            margin: 1,
+          });
+        } catch {
+          qrImage = null;
+        }
+        if (!cancelled)
+          setPixCharge({ payload: data.qrCodePayload, mock: Boolean(data.mock), qrImage });
+      } catch {
+        // sem rede: mantém o payload local e o botão de confirmação demo
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, paymentMethod, tab?.id]);
+
   function simulateNfc() {
     setNfcState("processing");
     setTimeout(() => {
@@ -1092,7 +1140,16 @@ export default function MesaPage({
 
             {paymentMethod === "PIX" ? (
               <div className="mt-7 text-center">
-                <PixQrMock code={pixCode} />
+                {pixCharge?.qrImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={pixCharge.qrImage}
+                    alt="QR Code Pix"
+                    className="mx-auto h-64 w-64 rounded-3xl bg-white p-3"
+                  />
+                ) : (
+                  <PixQrMock code={pixCode} />
+                )}
                 <p className="mt-4 text-lg font-bold">
                   Escaneie com o app do banco · {formatBRL(totalDue)}
                 </p>
@@ -1109,16 +1166,25 @@ export default function MesaPage({
                 >
                   Copiar código PIX
                 </button>
-                <button
-                  type="button"
-                  onClick={() => completePayment("PIX")}
-                  className="mt-3 min-h-16 w-full rounded-2xl bg-mint text-xl font-black text-neutral-950 active:scale-[0.98]"
-                >
-                  Já paguei ✓
-                </button>
-                <p className="mt-3 text-sm text-slate-500">
-                  QR mockado do MVP — em produção, trocar pela API do PSP/banco.
-                </p>
+                {pixCharge && !pixCharge.mock ? (
+                  <p className="mt-5 animate-pulse text-lg font-bold text-emerald-300">
+                    ⏳ Aguardando confirmação do Pix… a tela fecha sozinha.
+                  </p>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => completePayment("PIX")}
+                      className="mt-3 min-h-16 w-full rounded-2xl bg-mint text-xl font-black text-neutral-950 active:scale-[0.98]"
+                    >
+                      Já paguei ✓
+                    </button>
+                    <p className="mt-3 text-sm text-slate-500">
+                      Pix em modo demonstração — com o gateway conectado, o QR é real e a
+                      confirmação é automática.
+                    </p>
+                  </>
+                )}
               </div>
             ) : (
               <div className="mt-7 text-center">
