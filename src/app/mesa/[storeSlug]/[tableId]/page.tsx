@@ -30,6 +30,7 @@ import {
   loadQueue,
   postOrder,
 } from "@/lib/offline-queue";
+import { productImages } from "@/lib/product-images";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type {
   Customer,
@@ -918,16 +919,27 @@ export default function MesaPage({
                   return (
                     <article
                       key={product.id}
-                      className="flex flex-col rounded-3xl border border-white/10 bg-panel p-5"
+                      className="flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-panel"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <span className="text-6xl" aria-hidden>
-                          {product.emoji}
-                        </span>
-                        <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-black uppercase tracking-wide text-slate-300">
+                      <div className="relative">
+                        {product.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={productImages[product.image_url] ?? product.image_url}
+                            alt={product.name}
+                            loading="lazy"
+                            className="h-48 w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-48 w-full items-center justify-center bg-ink text-8xl" aria-hidden>
+                            {product.emoji}
+                          </div>
+                        )}
+                        <span className="absolute right-3 top-3 rounded-full bg-black/60 px-3 py-1 text-xs font-black uppercase tracking-wide text-white">
                           {product.category}
                         </span>
                       </div>
+                      <div className="flex flex-1 flex-col p-5">
                       <h2 className="mt-4 text-2xl font-black leading-tight">{product.name}</h2>
                       <p className="mt-2 flex-1 text-slate-300">{product.description}</p>
                       <p className="mt-4 text-3xl font-black text-brand">
@@ -962,6 +974,7 @@ export default function MesaPage({
                           Adicionar +
                         </button>
                       )}
+                      </div>
                     </article>
                   );
                 })}

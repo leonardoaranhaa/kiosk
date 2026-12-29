@@ -3,15 +3,15 @@ import type { LocalAd, OrderItem, Product, Tab, TableDevice } from "./types";
 export const DEMO_STORE = "trailer-do-ze";
 
 export const mockProducts: Product[] = [
-  { id: "p1", store_id: DEMO_STORE, category: "Lanches", name: "X-Burger da Praça", description: "Blend 160g, queijo prato, alface, tomate e maionese da casa", price_cents: 2490, image_url: null, emoji: "🍔", is_active: true, sort_order: 1 },
-  { id: "p2", store_id: DEMO_STORE, category: "Lanches", name: "X-Bacon Duplo", description: "Dois blends, bacon crocante, cheddar e cebola caramelizada", price_cents: 3290, image_url: null, emoji: "🥓", is_active: true, sort_order: 2 },
-  { id: "p3", store_id: DEMO_STORE, category: "Lanches", name: "Frango Crocante", description: "Filé empanado, queijo, alface e molho de alho", price_cents: 2690, image_url: null, emoji: "🍗", is_active: true, sort_order: 3 },
-  { id: "p4", store_id: DEMO_STORE, category: "Porções", name: "Batata Frita G", description: "Porção grande com cheddar e bacon", price_cents: 2190, image_url: null, emoji: "🍟", is_active: true, sort_order: 4 },
-  { id: "p5", store_id: DEMO_STORE, category: "Porções", name: "Calabresa Acebolada", description: "Calabresa fatiada, cebola e farofa", price_cents: 2890, image_url: null, emoji: "🍖", is_active: true, sort_order: 5 },
-  { id: "p6", store_id: DEMO_STORE, category: "Bebidas", name: "Refrigerante Lata", description: "Coca, Guaraná ou Sprite — 350ml gelado", price_cents: 700, image_url: null, emoji: "🥤", is_active: true, sort_order: 6 },
-  { id: "p7", store_id: DEMO_STORE, category: "Bebidas", name: "Suco Natural 500ml", description: "Laranja, maracujá ou abacaxi com hortelã", price_cents: 1200, image_url: null, emoji: "🧃", is_active: true, sort_order: 7 },
-  { id: "p8", store_id: DEMO_STORE, category: "Sobremesas", name: "Churros com Doce de Leite", description: "Recheado na hora, açúcar e canela", price_cents: 1400, image_url: null, emoji: "🍩", is_active: true, sort_order: 8 },
-  { id: "p9", store_id: DEMO_STORE, category: "Sobremesas", name: "Açaí 500ml", description: "Com banana, granola e leite ninho", price_cents: 1990, image_url: null, emoji: "🍨", is_active: true, sort_order: 9 },
+  { id: "p1", store_id: DEMO_STORE, category: "Lanches", name: "X-Burger da Praça", description: "Blend 160g, queijo prato, alface, tomate e maionese da casa", price_cents: 2490, image_url: "/produtos/x-burger.jpg", emoji: "🍔", is_active: true, sort_order: 1 },
+  { id: "p2", store_id: DEMO_STORE, category: "Lanches", name: "X-Bacon Duplo", description: "Dois blends, bacon crocante, cheddar e cebola caramelizada", price_cents: 3290, image_url: "/produtos/x-bacon.jpg", emoji: "🥓", is_active: true, sort_order: 2 },
+  { id: "p3", store_id: DEMO_STORE, category: "Lanches", name: "Frango Crocante", description: "Filé empanado, queijo, alface e molho de alho", price_cents: 2690, image_url: "/produtos/frango-crocante.jpg", emoji: "🍗", is_active: true, sort_order: 3 },
+  { id: "p4", store_id: DEMO_STORE, category: "Porções", name: "Batata Frita G", description: "Porção grande com cheddar e bacon", price_cents: 2190, image_url: "/produtos/batata-frita.jpg", emoji: "🍟", is_active: true, sort_order: 4 },
+  { id: "p5", store_id: DEMO_STORE, category: "Porções", name: "Calabresa Acebolada", description: "Calabresa fatiada, cebola e farofa", price_cents: 2890, image_url: "/produtos/calabresa.jpg", emoji: "🍖", is_active: true, sort_order: 5 },
+  { id: "p6", store_id: DEMO_STORE, category: "Bebidas", name: "Refrigerante Lata", description: "Coca, Guaraná ou Sprite — 350ml gelado", price_cents: 700, image_url: "/produtos/refrigerante.jpg", emoji: "🥤", is_active: true, sort_order: 6 },
+  { id: "p7", store_id: DEMO_STORE, category: "Bebidas", name: "Suco Natural 500ml", description: "Laranja, maracujá ou abacaxi com hortelã", price_cents: 1200, image_url: "/produtos/suco.jpg", emoji: "🧃", is_active: true, sort_order: 7 },
+  { id: "p8", store_id: DEMO_STORE, category: "Sobremesas", name: "Churros com Doce de Leite", description: "Recheado na hora, açúcar e canela", price_cents: 1400, image_url: "/produtos/churros.jpg", emoji: "🍩", is_active: true, sort_order: 8 },
+  { id: "p9", store_id: DEMO_STORE, category: "Sobremesas", name: "Açaí 500ml", description: "Com banana, granola e leite ninho", price_cents: 1990, image_url: "/produtos/acai.jpg", emoji: "🍨", is_active: true, sort_order: 9 },
 ];
 
 export const mockAds: LocalAd[] = [

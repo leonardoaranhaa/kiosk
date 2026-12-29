@@ -37,7 +37,7 @@ function AdminPageInner({ params }: { params: Promise<{ storeSlug: string }> }) 
   const [customersCount, setCustomersCount] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
-  const [productForm, setProductForm] = useState({ name: "", price: "", category_id: "" });
+  const [productForm, setProductForm] = useState({ name: "", price: "", category_id: "", image_url: "" });
   const [newCategory, setNewCategory] = useState("");
   const [auditLogs, setAuditLogs] = useState<
     { id: string; actor: string; action: string; created_at: string }[]
@@ -364,6 +364,7 @@ function AdminPageInner({ params }: { params: Promise<{ storeSlug: string }> }) 
           store_id: store.id,
           category_id: productForm.category_id || categories[0]?.id || null,
           name: productForm.name.trim(),
+          image_url: productForm.image_url.trim() || null,
           price,
           is_available: true,
         })
@@ -390,13 +391,13 @@ function AdminPageInner({ params }: { params: Promise<{ storeSlug: string }> }) 
           description: "",
           price_cents: Math.round(price * 100),
           emoji: "🍽️",
-          image_url: null,
+          image_url: productForm.image_url.trim() || null,
           is_active: true,
           sort_order: current.length,
         },
       ]);
     }
-    setProductForm({ name: "", price: "", category_id: "" });
+    setProductForm({ name: "", price: "", category_id: "", image_url: "" });
     setToast("🍽️ Produto adicionado ao cardápio.");
   }
 
@@ -684,6 +685,14 @@ function AdminPageInner({ params }: { params: Promise<{ storeSlug: string }> }) 
               </option>
             ))}
           </select>
+          <input
+            value={productForm.image_url}
+            onChange={(event) =>
+              setProductForm({ ...productForm, image_url: event.target.value })
+            }
+            placeholder="URL da foto do produto (opcional)"
+            className="min-h-14 rounded-2xl border border-white/10 bg-ink px-4 text-lg text-white outline-none placeholder:text-slate-600 focus:border-brand md:col-span-3"
+          />
           <button
             type="button"
             onClick={createProduct}
