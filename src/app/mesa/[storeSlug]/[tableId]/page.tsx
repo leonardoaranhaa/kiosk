@@ -738,6 +738,14 @@ export default function MesaPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, paymentMethod, tab?.id]);
 
+  // Tela final se libera sozinha: próximo cliente sem depender de toque.
+  useEffect(() => {
+    if (step !== "done") return;
+    const timer = setTimeout(() => resetForNextCustomer(), 30_000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
   function simulateNfc() {
     setNfcState("processing");
     setTimeout(() => {
@@ -1263,13 +1271,33 @@ export default function MesaPage({
               {formatBRL(cashbackBalance)}.
             </p>
           </div>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(
+              `🧾 Recibo ${storeName} — Mesa ${tableId}\n` +
+                `Subtotal: ${formatBRL(paidSummary.subtotalCents)}\n` +
+                (paidSummary.cashbackUsedCents > 0
+                  ? `Cashback usado: −${formatBRL(paidSummary.cashbackUsedCents)}\n`
+                  : "") +
+                `Pago via ${paidSummary.method === "PIX" ? "PIX" : "cartão"}: ${formatBRL(paidSummary.totalPaidCents)}\n` +
+                `💸 Cashback ganho: ${formatBRL(paidSummary.cashbackEarnedCents)} (saldo ${formatBRL(cashbackBalance)})\n` +
+                `Obrigado pela preferência! Volte sempre.`
+            )}`}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-8 flex min-h-16 w-full items-center justify-center rounded-2xl bg-emerald-500 text-xl font-black text-neutral-950 active:scale-[0.98]"
+          >
+            📲 Receber recibo no WhatsApp
+          </a>
           <button
             type="button"
             onClick={resetForNextCustomer}
-            className="mt-8 min-h-16 w-full rounded-2xl bg-brand text-xl font-black text-neutral-950 active:scale-[0.98]"
+            className="mt-3 min-h-16 w-full rounded-2xl bg-brand text-xl font-black text-neutral-950 active:scale-[0.98]"
           >
             Liberar mesa para o próximo cliente
           </button>
+          <p className="mt-3 text-sm text-slate-500">
+            A mesa se libera sozinha em 30 segundos.
+          </p>
         </section>
       )}
 
